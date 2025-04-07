@@ -1,7 +1,7 @@
 (function(undefined) {
 
 var imageCount=0;
-function loadImage(url,angles,steps,offsetX){
+function loadImage(url,angles,steps,offsetX){  //servent à charger e enregistrer des parametres
     imageCount++;
     var i=new Image();
     i.onload=function(){
@@ -15,13 +15,13 @@ function loadImage(url,angles,steps,offsetX){
     }
     return i;
 }
-function load(img,callback){
+function load(img,callback){    //callback
     if(img.complete)callback();
     else img.addEventListener('load',callback,false);
 }
 
-var level = {
-    floor:{
+var level = { // carte definie en trois couches
+    floor:{ // La base d ela carte
         prefix:"dttool/output/1/",
         map:[
             [   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,],
@@ -48,7 +48,7 @@ var level = {
             1908:false,  
         }
     },  
-    wall:{
+    wall:{ // indique ou sont les obstacle
         prefix:"dttool/output/0/",
         map:[
             [   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,],
@@ -97,7 +97,7 @@ var level = {
             2772:{orientation:12, main_index:5, sub_index:0, direction:3, walk:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,1,1,0,0,0,]},
         }
     },
-    object:{
+    object:{ // element interactif
         prefix:"dttool/output/2/",
         map:[
             [   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,],
@@ -193,12 +193,15 @@ var barrelSprite=loadImage("sprite/barrel64.png");
 var coinSprite=loadImage("sprite/coins10.png");
 var potionSprite=loadImage("sprite/potions.png");
 
-function isWayWall(x,y){
+function isWayWall(x,y){ //colision murs
     var block_x = Math.floor(x/s),
         block_y = Math.floor(y/s),
         ix = Math.floor((x%s)/(s/5)),
         iy = 4-Math.floor((y%s)/(s/5)),
         w_inx = iy*5+ix, h, idx;
+
+        
+
     for(var l in level){
         if(level[l].map[block_y] && (idx=level[l].map[block_y][block_x]) && (h=level[l].header[idx])){
             if(h.walk[w_inx]==1) return false;
@@ -302,7 +305,7 @@ setInterval(function() { // random step for mobs, attack hero
     }
 }, 200);
 
-floor.canvas.onclick=function(e) { 
+floor.canvas.onclick=function(e) {  //suivre la souris
     var mx=(e.offsetX==undefined?e.layerX:e.offsetX) - floor.w/2;
     var my=(e.offsetY==undefined?e.layerY:e.offsetY) - floor.h/2;
     var isCanClick=Math.abs(mx) < 100 && Math.abs(my) < 100;
@@ -362,22 +365,39 @@ function renderHeroHealth(){
     floor.closePath();
     floor.fill();
     floor.restore();
+    if (hero.messageTimer > 0) {
+        floor.font = "20px Arial";
+        floor.fillStyle = "red";
+        floor.fillText(hero.damageMessage, hero.x - 50, hero.y - 40);
+        hero.messageTimer--; // Diminue le timer à chaque frame
+    }
 }
 
-function renderHeroBelt(){
+function renderHeroBelt(){ //inventer
     floor.save();
     var tile=potionSprite;
     var tw = tile.width / tile.steps;
-    var th = tile.height / tile.angles;        
-    for(var i=0;i<hero.belt.size;i++){
-        floor.drawImage(tile, 
+    var th = tile.height / tile.angles;
+    
+    // Afficher le texte d'instruction
+    floor.fillStyle = "white"; // Choisir la couleur du texte
+    floor.font = "18px Arial"; // Choisir la police du texte
+    floor.fillText("Click on the numbers to use the items in the inventory", 200, 590);
+    
+    for(var i=0;i<hero.belt.size;i++){  // Dessiner les objets de l'inventaire
+        floor.drawImage(tile, // Afficher l'image de base de l'objet 
             tw*2, th*3, tw, th,
             200+tw*i, 600, tw, th);
         var p = hero.belt.items[i];
         if(p){
-            floor.drawImage(tile, 
+            floor.drawImage(tile, // Afficher l'objet si présent dans cette case
                 tw*p.step, th*p.angle, tw, th,
                 200+tw*i, 600, tw, th);
+
+            // Dessiner le numéro sous l'objet (i + 1 pour commencer à 1 au lieu de 0)
+            floor.fillStyle = "white"; // Choisir la couleur du texte
+            floor.font = "20px Arial"; // Choisir la police du texte
+            floor.fillText((i + 1).toString(), 200 + tw * i + (tw / 2) - 7, 600 + th + 15); 
         }
     }
     floor.restore();
@@ -618,7 +638,7 @@ function PotionHealth(x,y){
     }
 }
 
-function Mob(x,y,name){
+function Mob(x,y,name){ // defini le monstre
     this.to_x=x;this.to_y=y;
     this.name=name;
     this.stay=monsterMap[name].NU
@@ -669,16 +689,28 @@ function Mob(x,y,name){
     this.use = function(mob){
         if(mob.doAttack) mob.doAttack(this);
     };
-    this.damage=function(damage){
-        var health=this.health - damage * 1000/(1000-this.resistance);
-        if(health<=0){
-            this.health=0;
-            remove(monsters,this);
-            if(this.death) deathmobs.push(new DeathMob(this));
-        }else{
-            this.health=health;
+    this.damage = function(damage, damageSource) {
+    var health = this.health - damage * 1000 / (1000 - this.resistance);
+
+    if (health <= 0) {
+        this.health = 0;
+
+        // Empêche le double kill
+        if (!this.killed) {
+            this.killed = true;
+
+            remove(monsters, this);
+            if (this.death) deathmobs.push(new DeathMob(this));
+
+            // Vérifie si le héros est bien la source des dégâts
+            if (damageSource instanceof HeroBarbarian) {
+                damageSource.onKill(); // Appelle la fonction qui gère le compteur de kills
+            }
         }
+    } else {
+        this.health = health;
     }
+};
 }
 
 function AgressiveMob(x,y,name){
@@ -694,7 +726,7 @@ function AgressiveMob(x,y,name){
                 this.currentState=this.stay;
                 this.step=-1;
                 if(this.attacked){
-                    this.attacked.damage(this.getDamage());
+                    this.attacked.damage(this.getDamage(), this); // permet au monstre de savoir qui l’attaque
                     this.attacked=null;
                 }
             }
@@ -724,6 +756,10 @@ function HeroBarbarian(x,y){
     this.health=this.origin_health=1000;
     this.belt={items:[], size:10};
     this.st=16;
+    this.criticalDamage = 0.4;
+    this.currentDamage = 120;
+    this.monstersKilled = 0; //compteur de monstre tues
+
     this.addToBelt=function(potion){
         for(var i=0;i<this.belt.size;i++){
             if(typeof this.belt.items[i] == "undefined"){
@@ -733,11 +769,67 @@ function HeroBarbarian(x,y){
         }
         return false;
     }
-    this.criticalDamage=0.4;
+    // Méthode pour doubler les dégâts après 2 kills
+    this.upgradeWeapon = function () {
+        if (this.monstersKilled === 2) {
+            this.currentDamage *= 2; // Double les dégâts
+            console.log("Le héros a tué 2 monstres ! Dégâts doublés : " + this.currentDamage);
+        }
+    };
+
+
+     // Méthode appelée quand un monstre est tué
+     this.onKill = function () {
+        this.monstersKilled++;
+        console.log("Monstres tués : " + this.monstersKilled);
+        this.upgradeWeapon();
+        this.damageMessage = "Your damage has doubled! Unleash your power!"; // Message à afficher
+        this.messageTimer = 100;   // Durée d'affichage du message
+
+
+        this.onKill = function () {
+            console.log("this dans onKill:", this); // <- debug
+            this.monstersKilled++;
+            console.log("Monsters Killed : " + this.monstersKilled);
+            this.updateKillCounterUI(); // <--- mise à jour de l'affichage
+            this.upgradeWeapon();
+            this.damageMessage = "Your damage has doubled! Unleash your power!";
+            this.messageTimer = 100;
+        };
+    };
+
+     // Redéfinition de getDamage pour inclure les dégâts boostés
+     this.getDamage = function () {
+        return this.currentDamage * (Math.random() <= this.criticalDamage ? 4 : 1);
+    };
+    
+
+    this.criticalDamage=0.4
     this.currentDamage=120;
-    this.getDamage=function(){
+    this.getDamage=function(){ //calcule degat
         return this.currentDamage * ( Math.random() <= this.criticalDamage ? 4 : 1 );
     }
 }
+this.doAttack = function(mob) {
+    if (mob) {
+        this.rotateTo(mob);
+        this.setState(this.attack);
+        this.attacked = mob;
+        mob.damage(this.getDamage(), this); // Passe `this` (le héros) comme source des dégâts
+    }
+};
+this.updateKillCounterUI = function () {
+    const el = document.getElementById("monster-kill-counter");
+    if (el) {
+        el.textContent = "Monstres tués : " + this.monstersKilled;
+    }
+};
+
+HeroBarbarian.prototype.updateKillCounterUI = function () {
+    const el = document.getElementById("monster-kill-counter");
+    if (el) {
+        el.textContent = "Monstres tués : " + this.monstersKilled;
+    }
+};
 
 })();
